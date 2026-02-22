@@ -48,12 +48,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("failed to migrate postgres: %w", err)
 	}
 
-	prRepo := repository.NewPrRepository(pool)
-	prService := service.NewPrService(prRepo)
+	prRepo := repository.NewRepository(pool)
+	prService := service.New(prRepo)
 
 	router := gin.Default()
 
-	httpHandler := handler.NewPrHandler(prService, router)
+	httpHandler := handler.New(prService, router)
 
 	httpHandler.InitRoutes()
 

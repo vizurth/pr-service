@@ -1,3 +1,4 @@
+// Package postgres содержит логику подключения к PostgreSQL и запуска миграций.
 package postgres
 
 import (
@@ -27,32 +28,26 @@ type Config struct {
 	MinConns int32  `yaml:"min_conns" env:"MIN_CONNS" env-default:"5"`
 }
 
-// New создает новое подключение к Postgres
+// New создаёт новый пул соединений к PostgreSQL.
 func New(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
-	// создаем строку подключения с параметрами пула
-	connString := cfg.GetConnString()
-	connString += fmt.Sprintf("&pool_max_conns=%d&pool_min_conns=%d",
-		cfg.MaxConns,
-		cfg.MinConns,
-	)
+	dsn := cfg.connString()
+	dsn += fmt.Sprintf("&pool_max_conns=%d&pool_min_conns=%d", cfg.MaxConns, cfg.MinConns)
 
-	// создаем пул подключений
-	conn, err := pgxpool.New(ctx, connString)
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
 
-	return conn, nil
+	return pool, nil
 }
 
-// Migrate выполняет миграции базы данных Postgres
+// Migrate применяет все pending-миграции к базе данных.
 func Migrate(ctx context.Context, cfg Config) error {
-	// создаем строку подключения
-	connString := cfg.GetConnString()
+	dsn := cfg.connString()
 	log := logger.GetOrCreateLoggerFromCtx(ctx)
 
 	// Ищем директорию с миграциями в нескольких местах
-	migrationPaths := []string{
+	migrationCandidates := []string{
 		"migrations",
 		"./migrations",
 		"../migrations",
@@ -60,7 +55,7 @@ func Migrate(ctx context.Context, cfg Config) error {
 	}
 
 	var migrationPath string
-	for _, path := range migrationPaths {
+	for _, path := range migrationCandidates {
 		if info, err := os.Stat(path); err == nil && info.IsDir() {
 			migrationPath, _ = filepath.Abs(path)
 			break
@@ -71,39 +66,39 @@ func Migrate(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("migrations directory not found")
 	}
 
-	// создаем миграции с найденным путем
-	m, err := migrate.New("file://"+migrationPath, connString)
-
+	m, err := migrate.New("file://"+migrationPath, dsn)
 	if err != nil {
 		return fmt.Errorf("failed to create migration instance: %w", err)
 	}
 
-	// пытаемся выполнить миграции с ретраями
-	retries := 5
-	for i := 0; i < retries; i++ {
+	// пытаемся выполнить миграции с ретраями (линейная задержка)
+	const maxRetries = 5
+	for i := range maxRetries {
 		err = m.Up()
 		if err == nil {
 			break
 		}
-		log.Info(ctx, "migration failed, retrying...", zap.Error(err))
+		log.Info(ctx, "migration attempt failed, retrying...",
+			zap.Int("attempt", i+1),
+			zap.Error(err),
+		)
 		time.Sleep(time.Duration(i+1) * time.Second)
 	}
 	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
-	logger.GetOrCreateLoggerFromCtx(ctx).Info(ctx, "migrated successfully")
+	log.Info(ctx, "migrations applied successfully")
 	return nil
 }
 
-// GetConnString формирует строку подключения к Postgres
-func (c *Config) GetConnString() string {
-	connString := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
+// connString формирует строку подключения к PostgreSQL.
+func (c *Config) connString() string {
+	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
 		c.Username,
 		c.Password,
 		c.Host,
 		c.Port,
 		c.Database,
 	)
-	return connString
 }

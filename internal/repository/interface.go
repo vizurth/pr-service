@@ -1,3 +1,4 @@
+// Package repository содержит интерфейсы репозитория и модели уровня данных.
 package repository
 
 import (

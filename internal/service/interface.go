@@ -1,3 +1,4 @@
+// Package service содержит интерфейсы и реализацию бизнес-логики приложения.
 package service
 
 import (

@@ -1,3 +1,4 @@
+// Package repository содержит реализацию слоя доступа к данным.
 package repository
 
 import (
@@ -9,14 +10,14 @@ import (
 	"go.uber.org/zap"
 )
 
-type PrRepository struct {
+type repository struct {
 	db   DB
 	psql sq.StatementBuilderType
 }
 
-// NewPrRepository создает новый экземпляр PrRepository
-func NewPrRepository(db DB) Repository {
-	return &PrRepository{
+// NewRepository создаёт новый экземпляр репозитория.
+func NewRepository(db DB) Repository {
+	return &repository{
 		db:   db,
 		psql: sq.StatementBuilder.PlaceholderFormat(sq.Dollar),
 	}
@@ -25,7 +26,7 @@ func NewPrRepository(db DB) Repository {
 // ==================== Team Repository Methods ====================
 
 // CreateTeam создает новую команду
-func (r *PrRepository) CreateTeam(ctx context.Context, teamName string) (*TeamModel, error) {
+func (r *repository) CreateTeam(ctx context.Context, teamName string) (*TeamModel, error) {
 	sql, args, err := r.psql.Insert("teams").Columns("team_name").Values(teamName).
 		Suffix("RETURNING id, team_name, created_at, updated_at").ToSql()
 	if err != nil {
@@ -42,7 +43,7 @@ func (r *PrRepository) CreateTeam(ctx context.Context, teamName string) (*TeamMo
 }
 
 // GetTeamByName получает команду по имени
-func (r *PrRepository) GetTeamByName(ctx context.Context, teamName string) (*TeamModel, error) {
+func (r *repository) GetTeamByName(ctx context.Context, teamName string) (*TeamModel, error) {
 	sql, args, err := r.psql.Select("id", "team_name", "created_at", "updated_at").From("teams").Where(sq.Eq{"team_name": teamName}).ToSql()
 	if err != nil {
 		logger.GetOrCreateLoggerFromCtx(ctx).Error(ctx, "failed to build sql for GetTeamByName", zap.Error(err))
@@ -57,7 +58,7 @@ func (r *PrRepository) GetTeamByName(ctx context.Context, teamName string) (*Tea
 }
 
 // GetTeamByID получает команду по ID
-func (r *PrRepository) GetTeamByID(ctx context.Context, teamID int64) (*TeamModel, error) {
+func (r *repository) GetTeamByID(ctx context.Context, teamID int64) (*TeamModel, error) {
 	sql, args, err := r.psql.Select("id", "team_name", "created_at", "updated_at").From("teams").Where(sq.Eq{"id": teamID}).ToSql()
 	if err != nil {
 		logger.GetOrCreateLoggerFromCtx(ctx).Error(ctx, "failed to build sql for GetTeamByID", zap.Error(err))
@@ -72,7 +73,7 @@ func (r *PrRepository) GetTeamByID(ctx context.Context, teamID int64) (*TeamMode
 }
 
 // TeamExists проверяет существование команды по имени
-func (r *PrRepository) TeamExists(ctx context.Context, teamName string) (bool, error) {
+func (r *repository) TeamExists(ctx context.Context, teamName string) (bool, error) {
 	sql, args, err := r.psql.Select("count(1)").From("teams").Where(sq.Eq{"team_name": teamName}).ToSql()
 	if err != nil {
 		return false, err
@@ -88,7 +89,7 @@ func (r *PrRepository) TeamExists(ctx context.Context, teamName string) (bool, e
 // ==================== User Repository Methods ====================
 
 // CreateUser создает нового пользователя
-func (r *PrRepository) CreateUser(ctx context.Context, userID, username string, teamID int64, isActive bool) (*UserModel, error) {
+func (r *repository) CreateUser(ctx context.Context, userID, username string, teamID int64, isActive bool) (*UserModel, error) {
 	sql, args, err := r.psql.Insert("users").Columns("user_id", "username", "team_id", "is_active").Values(userID, username, teamID, isActive).
 		Suffix("RETURNING id, user_id, username, team_id, is_active, created_at, updated_at").ToSql()
 	if err != nil {
@@ -103,7 +104,7 @@ func (r *PrRepository) CreateUser(ctx context.Context, userID, username string, 
 }
 
 // UpdateUser обновляет данные пользователя
-func (r *PrRepository) UpdateUser(ctx context.Context, userID, username string, teamID int64, isActive bool) (*UserModel, error) {
+func (r *repository) UpdateUser(ctx context.Context, userID, username string, teamID int64, isActive bool) (*UserModel, error) {
 	sql, args, err := r.psql.Update("users").Set("username", username).Set("team_id", teamID).Set("is_active", isActive).
 		Set("updated_at", sq.Expr("CURRENT_TIMESTAMP")).Where(sq.Eq{"user_id": userID}).Suffix("RETURNING id, user_id, username, team_id, is_active, created_at, updated_at").ToSql()
 	if err != nil {
@@ -118,7 +119,7 @@ func (r *PrRepository) UpdateUser(ctx context.Context, userID, username string, 
 }
 
 // GetUserByID получает пользователя по userID
-func (r *PrRepository) GetUserByID(ctx context.Context, userID string) (*UserModel, error) {
+func (r *repository) GetUserByID(ctx context.Context, userID string) (*UserModel, error) {
 	sql, args, err := r.psql.Select("id", "user_id", "username", "team_id", "is_active", "created_at", "updated_at").From("users").Where(sq.Eq{"user_id": userID}).ToSql()
 	if err != nil {
 		return nil, err
@@ -132,7 +133,7 @@ func (r *PrRepository) GetUserByID(ctx context.Context, userID string) (*UserMod
 }
 
 // GetUserWithTeam получает пользователя с названием команды
-func (r *PrRepository) GetUserWithTeam(ctx context.Context, userID string) (*UserWithTeam, error) {
+func (r *repository) GetUserWithTeam(ctx context.Context, userID string) (*UserWithTeam, error) {
 	sb := r.psql.Select("u.user_id", "u.username", "t.team_name", "u.is_active").From("users u").Join("teams t ON u.team_id = t.id").Where(sq.Eq{"u.user_id": userID})
 	sql, args, err := sb.ToSql()
 	if err != nil {
@@ -147,7 +148,7 @@ func (r *PrRepository) GetUserWithTeam(ctx context.Context, userID string) (*Use
 }
 
 // GetUsersByTeamID получает всех пользователей команды
-func (r *PrRepository) GetUsersByTeamID(ctx context.Context, teamID int64) ([]UserModel, error) {
+func (r *repository) GetUsersByTeamID(ctx context.Context, teamID int64) ([]UserModel, error) {
 	sql, args, err := r.psql.Select("id", "user_id", "username", "team_id", "is_active", "created_at", "updated_at").From("users").Where(sq.Eq{"team_id": teamID}).ToSql()
 	if err != nil {
 		return nil, err
@@ -169,7 +170,7 @@ func (r *PrRepository) GetUsersByTeamID(ctx context.Context, teamID int64) ([]Us
 }
 
 // SetIsActive обновляет флаг активности пользователя
-func (r *PrRepository) SetIsActive(ctx context.Context, userID string, isActive bool) (*UserModel, error) {
+func (r *repository) SetIsActive(ctx context.Context, userID string, isActive bool) (*UserModel, error) {
 	sql, args, err := r.psql.Update("users").Set("is_active", isActive).Set("updated_at", sq.Expr("CURRENT_TIMESTAMP")).Where(sq.Eq{"user_id": userID}).Suffix("RETURNING id, user_id, username, team_id, is_active, created_at, updated_at").ToSql()
 	if err != nil {
 		return nil, err
@@ -183,7 +184,7 @@ func (r *PrRepository) SetIsActive(ctx context.Context, userID string, isActive 
 }
 
 // UserExists проверяет существование пользователя
-func (r *PrRepository) UserExists(ctx context.Context, userID string) (bool, error) {
+func (r *repository) UserExists(ctx context.Context, userID string) (bool, error) {
 	sql, args, err := r.psql.Select("count(1)").From("users").Where(sq.Eq{"user_id": userID}).ToSql()
 	if err != nil {
 		return false, err
@@ -197,7 +198,7 @@ func (r *PrRepository) UserExists(ctx context.Context, userID string) (bool, err
 }
 
 // GetActiveUsersInTeam получает активных пользователей команды
-func (r *PrRepository) GetActiveUsersInTeam(ctx context.Context, teamID int64) ([]UserModel, error) {
+func (r *repository) GetActiveUsersInTeam(ctx context.Context, teamID int64) ([]UserModel, error) {
 	sql, args, err := r.psql.Select("id", "user_id", "username", "team_id", "is_active", "created_at", "updated_at").From("users").Where(sq.Eq{"team_id": teamID, "is_active": true}).ToSql()
 	if err != nil {
 		return nil, err
@@ -221,7 +222,7 @@ func (r *PrRepository) GetActiveUsersInTeam(ctx context.Context, teamID int64) (
 // ==================== Pull Request Repository Methods ====================
 
 // CreatePullRequest создает новый Pull Request
-func (r *PrRepository) CreatePullRequest(ctx context.Context, prID, prName, authorID string) (*PullRequestModel, error) {
+func (r *repository) CreatePullRequest(ctx context.Context, prID, prName, authorID string) (*PullRequestModel, error) {
 	sql, args, err := r.psql.Insert("pull_requests").Columns("pull_request_id", "pull_request_name", "author_id").Values(prID, prName, authorID).
 		Suffix("RETURNING id, pull_request_id, pull_request_name, author_id, status, created_at, merged_at, updated_at").ToSql()
 	if err != nil {
@@ -237,7 +238,7 @@ func (r *PrRepository) CreatePullRequest(ctx context.Context, prID, prName, auth
 }
 
 // GetPullRequestByID получает Pull Request по его ID
-func (r *PrRepository) GetPullRequestByID(ctx context.Context, prID string) (*PullRequestModel, error) {
+func (r *repository) GetPullRequestByID(ctx context.Context, prID string) (*PullRequestModel, error) {
 	sql, args, err := r.psql.Select("id", "pull_request_id", "pull_request_name", "author_id", "status", "created_at", "merged_at", "updated_at").From("pull_requests").Where(sq.Eq{"pull_request_id": prID}).ToSql()
 	if err != nil {
 		return nil, err
@@ -252,7 +253,7 @@ func (r *PrRepository) GetPullRequestByID(ctx context.Context, prID string) (*Pu
 }
 
 // GetPullRequestWithReviewers получает Pull Request вместе с назначенными ревьюверами
-func (r *PrRepository) GetPullRequestWithReviewers(ctx context.Context, prID string) (*PRWithReviewers, error) {
+func (r *repository) GetPullRequestWithReviewers(ctx context.Context, prID string) (*PRWithReviewers, error) {
 	pr, err := r.GetPullRequestByID(ctx, prID)
 	if err != nil {
 		return nil, err
@@ -266,7 +267,7 @@ func (r *PrRepository) GetPullRequestWithReviewers(ctx context.Context, prID str
 }
 
 // MergePullRequest помечает Pull Request как замерженный
-func (r *PrRepository) MergePullRequest(ctx context.Context, prID string) (*PullRequestModel, error) {
+func (r *repository) MergePullRequest(ctx context.Context, prID string) (*PullRequestModel, error) {
 	sql, args, err := r.psql.Update("pull_requests").Set("status", "MERGED").Set("merged_at", sq.Expr("CURRENT_TIMESTAMP")).Set("updated_at", sq.Expr("CURRENT_TIMESTAMP")).Where(sq.Eq{"pull_request_id": prID}).Suffix("RETURNING id, pull_request_id, pull_request_name, author_id, status, created_at, merged_at, updated_at").ToSql()
 	if err != nil {
 		return nil, err
@@ -281,7 +282,7 @@ func (r *PrRepository) MergePullRequest(ctx context.Context, prID string) (*Pull
 }
 
 // PullRequestExists проверяет существование Pull Request по его ID
-func (r *PrRepository) PullRequestExists(ctx context.Context, prID string) (bool, error) {
+func (r *repository) PullRequestExists(ctx context.Context, prID string) (bool, error) {
 	sql, args, err := r.psql.Select("count(1)").From("pull_requests").Where(sq.Eq{"pull_request_id": prID}).ToSql()
 	if err != nil {
 		return false, err
@@ -296,7 +297,7 @@ func (r *PrRepository) PullRequestExists(ctx context.Context, prID string) (bool
 }
 
 // GetPullRequestsByAuthor получает все Pull Request, созданные автором
-func (r *PrRepository) GetPullRequestsByAuthor(ctx context.Context, authorID string) ([]PullRequestModel, error) {
+func (r *repository) GetPullRequestsByAuthor(ctx context.Context, authorID string) ([]PullRequestModel, error) {
 	sql, args, err := r.psql.Select("id", "pull_request_id", "pull_request_name", "author_id", "status", "created_at", "merged_at", "updated_at").From("pull_requests").Where(sq.Eq{"author_id": authorID}).ToSql()
 	if err != nil {
 		return nil, err
@@ -321,7 +322,7 @@ func (r *PrRepository) GetPullRequestsByAuthor(ctx context.Context, authorID str
 // ==================== PR Reviewer Repository Methods ====================
 
 // AssignReviewer назначает ревьювера на Pull Request
-func (r *PrRepository) AssignReviewer(ctx context.Context, prID, reviewerUserID string) error {
+func (r *repository) AssignReviewer(ctx context.Context, prID, reviewerUserID string) error {
 	sql, args, err := r.psql.Insert("pr_reviewers").Columns("pull_request_id", "reviewer_user_id").Values(prID, reviewerUserID).Suffix("ON CONFLICT DO NOTHING").ToSql()
 	if err != nil {
 		return err
@@ -335,7 +336,7 @@ func (r *PrRepository) AssignReviewer(ctx context.Context, prID, reviewerUserID 
 }
 
 // RemoveReviewer удаляет ревьювера с Pull Request
-func (r *PrRepository) RemoveReviewer(ctx context.Context, prID, reviewerUserID string) error {
+func (r *repository) RemoveReviewer(ctx context.Context, prID, reviewerUserID string) error {
 	sql, args, err := r.psql.Delete("pr_reviewers").Where(sq.Eq{"pull_request_id": prID, "reviewer_user_id": reviewerUserID}).ToSql()
 	if err != nil {
 		return err
@@ -346,7 +347,7 @@ func (r *PrRepository) RemoveReviewer(ctx context.Context, prID, reviewerUserID 
 }
 
 // GetReviewersByPRID получает всех ревьюверов Pull Request по его ID
-func (r *PrRepository) GetReviewersByPRID(ctx context.Context, prID string) ([]string, error) {
+func (r *repository) GetReviewersByPRID(ctx context.Context, prID string) ([]string, error) {
 	sql, args, err := r.psql.Select("reviewer_user_id").From("pr_reviewers").Where(sq.Eq{"pull_request_id": prID}).OrderBy("assigned_at").ToSql()
 	if err != nil {
 		return nil, err
@@ -369,7 +370,7 @@ func (r *PrRepository) GetReviewersByPRID(ctx context.Context, prID string) ([]s
 }
 
 // GetPRsByReviewerID получает все Pull Request, где пользователь назначен ревьювером
-func (r *PrRepository) GetPRsByReviewerID(ctx context.Context, reviewerUserID string) ([]PullRequestModel, error) {
+func (r *repository) GetPRsByReviewerID(ctx context.Context, reviewerUserID string) ([]PullRequestModel, error) {
 	sb := r.psql.Select("p.id", "p.pull_request_id", "p.pull_request_name", "p.author_id", "p.status", "p.created_at", "p.merged_at", "p.updated_at").From("pull_requests p").Join("pr_reviewers r ON p.pull_request_id = r.pull_request_id").Where(sq.Eq{"r.reviewer_user_id": reviewerUserID})
 	sql, args, err := sb.ToSql()
 	if err != nil {
@@ -393,7 +394,7 @@ func (r *PrRepository) GetPRsByReviewerID(ctx context.Context, reviewerUserID st
 }
 
 // IsReviewerAssigned проверяет, назначен ли ревьювер на Pull Request
-func (r *PrRepository) IsReviewerAssigned(ctx context.Context, prID, reviewerUserID string) (bool, error) {
+func (r *repository) IsReviewerAssigned(ctx context.Context, prID, reviewerUserID string) (bool, error) {
 	sql, args, err := r.psql.Select("count(1)").From("pr_reviewers").Where(sq.Eq{"pull_request_id": prID, "reviewer_user_id": reviewerUserID}).ToSql()
 	if err != nil {
 		return false, err
@@ -408,7 +409,7 @@ func (r *PrRepository) IsReviewerAssigned(ctx context.Context, prID, reviewerUse
 }
 
 // ReplaceReviewer заменяет одного ревьювера на другого для заданного Pull Request
-func (r *PrRepository) ReplaceReviewer(ctx context.Context, prID, oldReviewerID, newReviewerID string) error {
+func (r *repository) ReplaceReviewer(ctx context.Context, prID, oldReviewerID, newReviewerID string) error {
 	// простая реализация: удалить старого и назначить нового.
 	if err := r.RemoveReviewer(ctx, prID, oldReviewerID); err != nil {
 		return err
@@ -423,7 +424,7 @@ func (r *PrRepository) ReplaceReviewer(ctx context.Context, prID, oldReviewerID,
 }
 
 // CountReviewersByPRID подсчитывает количество ревьюверов, назначенных на Pull Request
-func (r *PrRepository) CountReviewersByPRID(ctx context.Context, prID string) (int, error) {
+func (r *repository) CountReviewersByPRID(ctx context.Context, prID string) (int, error) {
 	sql, args, err := r.psql.Select("count(1)").From("pr_reviewers").Where(sq.Eq{"pull_request_id": prID}).ToSql()
 	if err != nil {
 		return 0, err
@@ -440,7 +441,7 @@ func (r *PrRepository) CountReviewersByPRID(ctx context.Context, prID string) (i
 // ==================== Stats Repository Methods ====================
 
 // GetReviewerStats получает статистику по ревьюверам (кол-во назначений)
-func (r *PrRepository) GetReviewerStats(ctx context.Context) ([]ReviewerStatRow, error) {
+func (r *repository) GetReviewerStats(ctx context.Context) ([]ReviewerStatRow, error) {
 	sql, args, err := r.psql.Select("u.user_id", "u.username", "COUNT(pr.id) as assigned_count").
 		From("users u").
 		LeftJoin("pr_reviewers pr ON u.user_id = pr.reviewer_user_id").
@@ -472,7 +473,7 @@ func (r *PrRepository) GetReviewerStats(ctx context.Context) ([]ReviewerStatRow,
 }
 
 // GetPRStats получает статистику по Pull Requests (кол-во назначенных ревьюверов)
-func (r *PrRepository) GetPRStats(ctx context.Context) ([]PRStatRow, error) {
+func (r *repository) GetPRStats(ctx context.Context) ([]PRStatRow, error) {
 	sql, args, err := r.psql.Select("p.pull_request_id", "p.pull_request_name", "p.author_id", "p.status", "COUNT(pr.id) as reviewer_count").
 		From("pull_requests p").
 		LeftJoin("pr_reviewers pr ON p.pull_request_id = pr.pull_request_id").
@@ -503,5 +504,5 @@ func (r *PrRepository) GetPRStats(ctx context.Context) ([]PRStatRow, error) {
 	return stats, nil
 }
 
-// проверка реализации интерфейса Repository
-var _ Repository = (*PrRepository)(nil)
+// проверка реализации интерфейса Repository на этапе компиляции.
+var _ Repository = (*repository)(nil)

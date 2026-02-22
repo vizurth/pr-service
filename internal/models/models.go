@@ -1,3 +1,4 @@
+// Package models содержит DTO и входные модели приложения.
 package models
 
 // Team представляет команду с участниками
@@ -28,8 +29,8 @@ type PullRequest struct {
 	AuthorID          string   `json:"author_id"`
 	Status            string   `json:"status"` // OPEN, MERGED
 	AssignedReviewers []string `json:"assigned_reviewers"`
-	CreatedAt         *string  `json:"createdAt,omitempty"`
-	MergedAt          *string  `json:"mergedAt,omitempty"`
+	CreatedAt         *string  `json:"created_at,omitempty"`
+	MergedAt          *string  `json:"merged_at,omitempty"`
 }
 
 // PullRequestShort представляет краткую информацию о PR
